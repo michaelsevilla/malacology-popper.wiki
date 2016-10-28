@@ -99,10 +99,11 @@ Empty files have no corresponding objects but `file1` and `file2` are striped ov
 
 ## Changing the Striping Strategy
 
-We can change the file's properties using extended attributes. It starts with by striping files over 4MB object 
+We can change the file's properties using extended attributes. It starts by striping files over 4MB object 
 
 ```bash
-root@d844d9fc42f9:/ceph# getfattr -n ceph.file.layout.object_size /cephfs/file3
+root@d844d9fc42f9:/ceph/build# touch /cephfs/file3
+root@d844d9fc42f9:/ceph/build# getfattr -n ceph.file.layout.object_size /cephfs/file3
 # file: cephfs/file3
 ceph.file.layout.object_size="4194304"
 ```
@@ -110,9 +111,28 @@ ceph.file.layout.object_size="4194304"
 We can change the object size with:
 
 ```bash
-root@d844d9fc42f9:/ceph# setfattr -n ceph.file.layout.object_size -v 1048576 /cephfs/file3
-root@d844d9fc42f9:/ceph# getfattr -n ceph.file.layout.object_size /cephfs/file3
-# file: cephfs/file3
-ceph.file.layout.object_size="1048576"
+root@d844d9fc42f9:/ceph/build# setfattr -n ceph.file.layout.stripe_unit -v 1048576 /cephfs/file3
+root@d844d9fc42f9:/ceph/build# setfattr -n ceph.file.layout.object_size -v 1048576 /cephfs/file3
+root@d844d9fc42f9:/ceph/build# bin/rados -p cephfs_data_a ls
+root@d844d9fc42f9:/ceph/build# dd if=/dev/zero of=/cephfs/file3 bs=4k count=2048
+2048+0 records in
+2048+0 records out
+8388608 bytes (8.4 MB) copied, 0.497699 s, 16.9 MB/s
+root@d844d9fc42f9:/ceph/build# bin/rados -p cephfs_data_a ls
+10000000007.00000001
+10000000007.00000006
+10000000007.00000004
+10000000007.00000002
+10000000007.00000000
+10000000007.00000005
+10000000007.00000003
+10000000007.00000007
 ```
 
+Unfortunately, you can't have mixed object stripe sizes:
+
+```bash
+root@d844d9fc42f9:/ceph/build# dd if=/dev/zero of=/cephf^C=4k count=2048
+root@d844d9fc42f9:/ceph/build# setfattr -n ceph.file.layout.stripe_unit -v 1048576 /cephfs/test 
+setfattr: /cephfs/test: Directory not empty
+```
