@@ -96,3 +96,23 @@ root@d844d9fc42f9:/ceph/build# bin/rados ls -p cephfs_data_a
 ```
 
 Empty files have no corresponding objects but `file1` and `file2` are striped over 4MB objects. `file2` is larger than 4MB so it is striped over multiple objects.
+
+## Changing the Striping Strategy
+
+We can change the file's properties using extended attributes. It starts with by striping files over 4MB object 
+
+```bash
+root@d844d9fc42f9:/ceph# getfattr -n ceph.file.layout.object_size /cephfs/file3
+# file: cephfs/file3
+ceph.file.layout.object_size="4194304"
+```
+
+We can change the object size with:
+
+```bash
+root@d844d9fc42f9:/ceph# setfattr -n ceph.file.layout.object_size -v 1048576 /cephfs/file3
+root@d844d9fc42f9:/ceph# getfattr -n ceph.file.layout.object_size /cephfs/file3
+# file: cephfs/file3
+ceph.file.layout.object_size="1048576"
+```
+
