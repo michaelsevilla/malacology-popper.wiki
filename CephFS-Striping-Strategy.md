@@ -1,6 +1,6 @@
 # CephFS Striping Strategy
 
-This is a collection of experiments that explore CephFS's striping strategy as a means to scale-up the storage on individual database nodes. 
+This is a collection of experiments that explore CephFS's striping strategy as a means to scale-up the storage on individual database nodes (i.e. DB nodes).
 
 ## Setup
 
@@ -12,21 +12,11 @@ msevilla@pl3:~$ docker run --rm -it --privileged --volume `pwd`/ceph:/ceph --ent
 root@0bb75695c80b:/ceph# mkdir build
 root@0bb75695c80b:/ceph# cd build
 root@0bb75695c80b:/ceph/build# cmake ..
--- The C compiler identification is GNU 4.8.4
--- The CXX compiler identification is GNU 4.8.4
-[ ... snip ...]
--- Generating done
--- Build files have been written to: /ceph/build
 root@d844d9fc42f9:/ceph/build# make -j24
-[  0%] [  1%] [  1%] [  1%] [  1%] [  1%] Building C object src/CMakeFiles/common_mountcephfs_objs.dir/common/addr_parsing.c.o
-[  1%] [  1%] Built target common_utf8
-[ ... snip ...]
-Linking CXX executable ../bin/ceph-dencoder
-[100%] Built target ceph-dencoder
     ```
 
     The change of the command line prompt indicates we have dropped into a container. A description of what the Docker
-    commands are doing is beyond in the scope of this tutorial -- but if you want more info, checkout the [docker-cephdev 
+    commands are doing is beyond the scope of this tutorial -- but if you want more info, check out the [docker-cephdev 
     wiki](https://github.com/systemslab/docker-cephdev/wiki).
 
 2. Start a virtual cluster
@@ -36,8 +26,6 @@ Linking CXX executable ../bin/ceph-dencoder
     [ ... wait a couple minutes ...]
 root@d844d9fc42f9:/ceph/build# bin/ceph -s
 *** DEVELOPER MODE: setting PATH, PYTHONPATH and LD_LIBRARY_PATH ***
-2016-10-27 23:49:08.697209 7f75a159c700 -1 WARNING: the following dangerous and experimental features are enabled: *
-2016-10-27 23:49:08.701205 7f75a159c700 -1 WARNING: the following dangerous and experimental features are enabled: *
     cluster 527fe5e0-c2ab-4fd2-ba6c-cfc6ad7970eb
      health HEALTH_WARN
             3 near full osd(s)
@@ -95,11 +83,11 @@ root@d844d9fc42f9:/ceph/build# bin/rados ls -p cephfs_data_a
 10000000004.00000000
 ```
 
-Empty files have no corresponding objects but `file1` and `file2` are striped over 4MB objects. `file2` is larger than 4MB so it is striped over multiple objects.
+Empty files have no corresponding objects but `file1` and `file2` are striped over 4MB objects. The format of the object names are: `<fileID>`.`<partitionID>`. The `<partitionID>`s are sequential numbers that correspond to objects. `file2` is larger than 4MB so it is striped over multiple objects.
 
 ## Changing the Striping Strategy
 
-We can change the file's properties using extended attributes. It starts by striping files over 4MB object 
+We can change the file's properties using extended attributes. Files default to a stripe width of 4MB objects: 
 
 ```bash
 root@d844d9fc42f9:/ceph/build# touch /cephfs/file3
@@ -136,3 +124,42 @@ root@d844d9fc42f9:/ceph/build# dd if=/dev/zero of=/cephf^C=4k count=2048
 root@d844d9fc42f9:/ceph/build# setfattr -n ceph.file.layout.stripe_unit -v 1048576 /cephfs/test 
 setfattr: /cephfs/test: Directory not empty
 ```
+
+## Simulating DB Node Partition
+
+This is how we can "scale up" a DB node:
+
+```bash
+root@d844d9fc42f9:/ceph/build# time dd if=/dev/zero of=/cephfs/partition1 bs=1M count=1k
+1024+0 records in
+1024+0 records out
+1073741824 bytes (1.1 GB) copied, 95.3735 s, 11.3 MB/s
+
+real	1m35.380s
+user	0m0.004s
+sys	0m0.752s
+root@d844d9fc42f9:/ceph/build# time mv /cephfs/partition1 /cephfs/tmp
+
+real	0m0.018s
+user	0m0.000s
+sys	0m0.000s
+root@d844d9fc42f9:/ceph/build# touch /cephfs/partition1
+root@d844d9fc42f9:/ceph/build# setfattr -n ceph.file.layout.stripe_unit -v 1048576 /cephfs/partition1
+root@d844d9fc42f9:/ceph/build# setfattr -n ceph.file.layout.object_size -v 1048576 /cephfs/partition1
+root@d844d9fc42f9:/ceph/build# time cp /cephfs/tmp /cephfs/partition1 
+
+real	1m39.647s
+user	0m0.008s
+sys	0m0.996s
+```
+
+We can verify how many objects are created: 
+
+```bash
+root@d844d9fc42f9:/ceph/build# bin/rados -p cephfs_data_a ls | grep 1000000000c | wc -l
+256
+root@d844d9fc42f9:/ceph/build# bin/rados -p cephfs_data_a ls | grep 1000000000d | wc -l
+1024
+```
+
+Each file has the same content but are striped over a different number of objects.
