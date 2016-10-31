@@ -8,7 +8,7 @@ This is a collection of experiments that explore CephFS's striping strategy as a
 
     ```bash
 msevilla@pl3:~$ git clone --recursive https://github.com/ceph/ceph.git
-msevilla@pl3:~$ docker run --rm -it --privileged --volume `pwd`/ceph:/ceph --entrypoint /bin/bash  cephbuilder/ceph:jewel
+msevilla@pl3:~$ docker run --rm -it --privileged --volume `pwd`/ceph:/ceph --entrypoint /bin/bash  cephbuilder/ceph:latest
 root@0bb75695c80b:/ceph# mkdir build
 root@0bb75695c80b:/ceph# cd build
 root@0bb75695c80b:/ceph/build# cmake ..
